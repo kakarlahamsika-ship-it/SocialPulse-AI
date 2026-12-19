@@ -1,0 +1,7 @@
+
+streamlit
+groq
+hindsight-client
+python-dotenv
+pandas
+supabase
