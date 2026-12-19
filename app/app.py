@@ -30,7 +30,7 @@ MODEL_NAME = "openai/gpt-oss-120b"
 
 
 def get_setting(name, default=None):
-    """Read a setting from environment variables or Streamlit secrets."""
+    """Read settings from environment variables or Streamlit secrets."""
     value = os.getenv(name)
 
     if value:
@@ -54,13 +54,29 @@ current_user = st.session_state.auth_user
 user_id = current_user["id"]
 user_email = current_user.get("email", "User")
 
-base_bank_id = get_setting("HINDSIGHT_BANK_ID", "socialpulse-memory")
+base_bank_id = get_setting(
+    "HINDSIGHT_BANK_ID",
+    "socialpulse-memory"
+)
+
 bank_id = f"{base_bank_id}-{user_id}"
 
 
 # =========================================================
 # 3. SESSION STATE
 # =========================================================
+
+pages = [
+    "Dashboard",
+    "Agent Workspace",
+    "Campaign History",
+    "Campaign Intelligence",
+    "AI Content Studio",
+    "Memory Explorer",
+    "Execution Logs",
+    "Integrations",
+    "Settings"
+]
 
 defaults = {
     "page": "Dashboard",
@@ -76,12 +92,30 @@ for key, value in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = value
 
+# Keep the navigation widget synchronized with the current page.
+if "navigation" not in st.session_state:
+    st.session_state.navigation = st.session_state.page
+
+
+def navigate_to(page):
+    """Synchronize sidebar navigation and current page."""
+    if page in pages:
+        st.session_state.navigation = page
+        st.session_state.page = page
+
+
+def sync_navigation():
+    """Update current page when the sidebar radio selection changes."""
+    st.session_state.page = st.session_state.navigation
+
 
 def log_event(event, status="Success"):
     st.session_state.execution_logs.insert(
         0,
         {
-            "time": datetime.now().strftime("%d-%m-%Y %I:%M:%S %p"),
+            "time": datetime.now().strftime(
+                "%d-%m-%Y %I:%M:%S %p"
+            ),
             "event": event,
             "status": status
         }
@@ -224,20 +258,25 @@ def get_groq():
     api_key = get_setting("GROQ_API_KEY")
 
     if not api_key:
-        raise ValueError("GROQ_API_KEY is missing from your .env file.")
+        raise ValueError(
+            "GROQ_API_KEY is missing from your environment or Streamlit secrets."
+        )
 
     return Groq(api_key=api_key)
 
 
 def get_hindsight():
     api_key = get_setting("HINDSIGHT_API_KEY")
+
     base_url = get_setting(
         "HINDSIGHT_BASE_URL",
         "https://api.hindsight.ai"
     )
 
     if not api_key:
-        raise ValueError("HINDSIGHT_API_KEY is missing from your .env file.")
+        raise ValueError(
+            "HINDSIGHT_API_KEY is missing from your environment or Streamlit secrets."
+        )
 
     client = Hindsight(
         base_url=base_url,
@@ -258,8 +297,14 @@ def run_groq(system_prompt, user_prompt):
     response = client.chat.completions.create(
         model=MODEL_NAME,
         messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
+            {
+                "role": "system",
+                "content": system_prompt
+            },
+            {
+                "role": "user",
+                "content": user_prompt
+            }
         ],
         temperature=0.5
     )
@@ -319,10 +364,12 @@ def page_header(title, subtitle):
         f'<div class="main-title">{title}</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         f'<div class="sub-title">{subtitle}</div>',
         unsafe_allow_html=True
     )
+
     st.divider()
 
 
@@ -361,7 +408,9 @@ def get_memory_text(client, query):
     memories = []
 
     for item in result.results:
-        memories.append(getattr(item, "text", str(item)))
+        memories.append(
+            getattr(item, "text", str(item))
+        )
 
     return "\n".join(memories), result.results
 
@@ -370,19 +419,8 @@ def get_memory_text(client, query):
 # 8. SIDEBAR NAVIGATION
 # =========================================================
 
-pages = [
-    "Dashboard",
-    "Agent Workspace",
-    "Campaign History",
-    "Campaign Intelligence",
-    "AI Content Studio",
-    "Memory Explorer",
-    "Execution Logs",
-    "Integrations",
-    "Settings"
-]
-
 with st.sidebar:
+
     st.markdown(
         """
         <div style="padding:12px 4px 20px 4px;">
@@ -399,23 +437,22 @@ with st.sidebar:
 
     st.divider()
 
-    selected_page = st.radio(
+    st.radio(
         "NAVIGATION",
         pages,
-        index=pages.index(st.session_state.page)
-        if st.session_state.page in pages else 0,
-        key="navigation"
+        key="navigation",
+        on_change=sync_navigation
     )
 
-    st.session_state.page = selected_page
-
     st.divider()
+
     st.caption(f"Logged in: {user_email}")
 
     if st.button("Logout", use_container_width=True):
         logout()
 
     st.divider()
+
     st.caption("Powered by Groq + Hindsight + Supabase")
 
 
@@ -449,13 +486,17 @@ if st.session_state.page == "Dashboard":
     try:
         saved_campaigns = load_campaign_history()
         total_campaigns = len(saved_campaigns)
+
     except Exception:
         saved_campaigns = st.session_state.campaign_history
 
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        metric_card("Campaigns saved", total_campaigns)
+        metric_card(
+            "Campaigns saved",
+            total_campaigns
+        )
 
     with col2:
         metric_card(
@@ -474,39 +515,57 @@ if st.session_state.page == "Dashboard":
     c1, c2 = st.columns(2)
 
     with c1:
+
         st.markdown(
             """
             <div class="info-card">
                 <h4>Campaign Analysis Agent</h4>
-                <p>Analyze campaign performance and receive AI recommendations.</p>
+                <p>
+                    Analyze campaign performance and receive
+                    AI recommendations.
+                </p>
             </div>
             """,
             unsafe_allow_html=True
         )
 
-        if st.button("Open Agent Workspace", use_container_width=True):
-            st.session_state.page = "Agent Workspace"
-            st.rerun()
+        st.button(
+            "Open Agent Workspace",
+            use_container_width=True,
+            key="open_agent_workspace",
+            on_click=navigate_to,
+            args=("Agent Workspace",)
+        )
 
     with c2:
+
         st.markdown(
             """
             <div class="info-card">
                 <h4>AI Content Studio</h4>
-                <p>Generate social media captions, hashtags, and content ideas.</p>
+                <p>
+                    Generate social media captions, hashtags,
+                    and content ideas.
+                </p>
             </div>
             """,
             unsafe_allow_html=True
         )
 
-        if st.button("Open Content Studio", use_container_width=True):
-            st.session_state.page = "AI Content Studio"
-            st.rerun()
+        st.button(
+            "Open Content Studio",
+            use_container_width=True,
+            key="open_content_studio",
+            on_click=navigate_to,
+            args=("AI Content Studio",)
+        )
 
     st.subheader("Recent campaign activity")
 
     if saved_campaigns:
+
         for campaign in saved_campaigns[:5]:
+
             st.markdown(
                 f"""
                 <div class="info-card">
@@ -519,8 +578,11 @@ if st.session_state.page == "Dashboard":
                 """,
                 unsafe_allow_html=True
             )
+
     else:
-        st.info("No campaigns saved yet. Start by analyzing your first campaign.")
+        st.info(
+            "No campaigns saved yet. Start by analyzing your first campaign."
+        )
 
 
 # =========================================================
@@ -545,7 +607,14 @@ elif st.session_state.page == "Agent Workspace":
 
         platform = st.selectbox(
             "Social media platform",
-            ["Instagram", "Facebook", "LinkedIn", "YouTube", "X", "Other"]
+            [
+                "Instagram",
+                "Facebook",
+                "LinkedIn",
+                "YouTube",
+                "X",
+                "Other"
+            ]
         )
 
         topic = st.text_input(
@@ -555,7 +624,14 @@ elif st.session_state.page == "Agent Workspace":
 
         post_type = st.selectbox(
             "Content type",
-            ["Image", "Video", "Reel", "Carousel", "Story", "Text"]
+            [
+                "Image",
+                "Video",
+                "Reel",
+                "Carousel",
+                "Story",
+                "Text"
+            ]
         )
 
         posting_time = st.text_input(
@@ -568,13 +644,25 @@ elif st.session_state.page == "Agent Workspace":
         c1, c2, c3 = st.columns(3)
 
         with c1:
-            likes = st.number_input("Likes", min_value=0, step=1)
+            likes = st.number_input(
+                "Likes",
+                min_value=0,
+                step=1
+            )
 
         with c2:
-            comments = st.number_input("Comments", min_value=0, step=1)
+            comments = st.number_input(
+                "Comments",
+                min_value=0,
+                step=1
+            )
 
         with c3:
-            shares = st.number_input("Shares", min_value=0, step=1)
+            shares = st.number_input(
+                "Shares",
+                min_value=0,
+                step=1
+            )
 
         feedback = st.text_area(
             "Additional observations or audience feedback",
@@ -589,9 +677,13 @@ elif st.session_state.page == "Agent Workspace":
     if submitted:
 
         if not brand.strip() or not topic.strip():
-            st.error("Please enter both brand name and campaign topic.")
+
+            st.error(
+                "Please enter both brand name and campaign topic."
+            )
 
         else:
+
             campaign = {
                 "brand": brand.strip(),
                 "platform": platform,
@@ -608,6 +700,7 @@ elif st.session_state.page == "Agent Workspace":
             hindsight_client = None
 
             try:
+
                 with st.spinner(
                     "Your AI agent is recalling memories and analyzing the campaign..."
                 ):
@@ -626,7 +719,9 @@ elif st.session_state.page == "Agent Workspace":
                     )
 
                     if not recalled_memory:
-                        recalled_memory = "No previous campaign memories found."
+                        recalled_memory = (
+                            "No previous campaign memories found."
+                        )
 
                     system_prompt = """
                     You are SocialPulse AI, an intelligent social media
@@ -698,7 +793,9 @@ elif st.session_state.page == "Agent Workspace":
                     st.session_state.last_campaign = campaign
                     st.session_state.last_analysis = analysis
                     st.session_state.last_memory = recalled_memory
+
                     st.session_state.campaign_count += 1
+
                     st.session_state.campaign_history.insert(
                         0,
                         {
@@ -715,9 +812,18 @@ elif st.session_state.page == "Agent Workspace":
                 st.success("Campaign analysis completed!")
 
                 try:
-                    save_campaign_to_database(campaign, analysis)
-                    st.success("Campaign saved to your Supabase account.")
+
+                    save_campaign_to_database(
+                        campaign,
+                        analysis
+                    )
+
+                    st.success(
+                        "Campaign saved to your Supabase account."
+                    )
+
                 except Exception as database_error:
+
                     st.warning(
                         "Analysis completed, but campaign history could "
                         f"not be saved to Supabase: {database_error}"
@@ -730,17 +836,30 @@ elif st.session_state.page == "Agent Workspace":
 
                 if memory_results:
                     show_memory_results(memory_results)
+
                 else:
-                    st.info("This was the first stored campaign for this brand.")
+                    st.info(
+                        "This was the first stored campaign for this brand."
+                    )
 
             except Exception as error:
-                log_event("Campaign analysis failed", "Failed")
-                st.error(f"Campaign analysis failed: {error}")
+
+                log_event(
+                    "Campaign analysis failed",
+                    "Failed"
+                )
+
+                st.error(
+                    f"Campaign analysis failed: {error}"
+                )
 
             finally:
+
                 if hindsight_client:
+
                     try:
                         hindsight_client.close()
+
                     except Exception:
                         pass
 
@@ -757,13 +876,20 @@ elif st.session_state.page == "Campaign History":
     )
 
     try:
+
         campaigns = load_campaign_history()
 
         if not campaigns:
-            st.info("You have no saved campaigns yet.")
+
+            st.info(
+                "You have no saved campaigns yet."
+            )
 
         else:
-            st.write(f"Total saved campaigns: **{len(campaigns)}**")
+
+            st.write(
+                f"Total saved campaigns: **{len(campaigns)}**"
+            )
 
             for index, campaign in enumerate(campaigns):
 
@@ -774,17 +900,46 @@ elif st.session_state.page == "Campaign History":
 
                 with st.expander(title):
 
-                    st.write("**Platform:**", campaign.get("platform"))
-                    st.write("**Content type:**", campaign.get("post_type"))
-                    st.write("**Posting time:**", campaign.get("posting_time"))
-                    st.write("**Likes:**", campaign.get("likes"))
-                    st.write("**Comments:**", campaign.get("comments"))
-                    st.write("**Shares:**", campaign.get("shares"))
-                    st.write("**Feedback:**", campaign.get("feedback"))
+                    st.write(
+                        "**Platform:**",
+                        campaign.get("platform")
+                    )
+
+                    st.write(
+                        "**Content type:**",
+                        campaign.get("post_type")
+                    )
+
+                    st.write(
+                        "**Posting time:**",
+                        campaign.get("posting_time")
+                    )
+
+                    st.write(
+                        "**Likes:**",
+                        campaign.get("likes")
+                    )
+
+                    st.write(
+                        "**Comments:**",
+                        campaign.get("comments")
+                    )
+
+                    st.write(
+                        "**Shares:**",
+                        campaign.get("shares")
+                    )
+
+                    st.write(
+                        "**Feedback:**",
+                        campaign.get("feedback")
+                    )
 
                     st.markdown("**AI Analysis**")
+
                     st.markdown(
-                        campaign.get("analysis") or "No analysis available."
+                        campaign.get("analysis")
+                        or "No analysis available."
                     )
 
                     st.caption(
@@ -792,7 +947,11 @@ elif st.session_state.page == "Campaign History":
                     )
 
     except Exception as error:
-        st.error(f"Could not load campaign history: {error}")
+
+        st.error(
+            f"Could not load campaign history: {error}"
+        )
+
         st.info(
             "Check that the campaigns table exists and that your "
             "Supabase authentication and Row Level Security policies are configured."
@@ -813,19 +972,43 @@ elif st.session_state.page == "Campaign Intelligence":
     campaign = st.session_state.last_campaign
 
     if not campaign:
-        st.info("Analyze a campaign first to see its intelligence report.")
+
+        st.info(
+            "Analyze a campaign first to see its intelligence report."
+        )
 
     else:
-        st.subheader(campaign.get("brand", "Campaign"))
 
-        st.write("**Topic:**", campaign.get("topic"))
-        st.write("**Platform:**", campaign.get("platform"))
+        st.subheader(
+            campaign.get("brand", "Campaign")
+        )
+
+        st.write(
+            "**Topic:**",
+            campaign.get("topic")
+        )
+
+        st.write(
+            "**Platform:**",
+            campaign.get("platform")
+        )
 
         c1, c2, c3 = st.columns(3)
 
-        c1.metric("Likes", campaign.get("likes", 0))
-        c2.metric("Comments", campaign.get("comments", 0))
-        c3.metric("Shares", campaign.get("shares", 0))
+        c1.metric(
+            "Likes",
+            campaign.get("likes", 0)
+        )
+
+        c2.metric(
+            "Comments",
+            campaign.get("comments", 0)
+        )
+
+        c3.metric(
+            "Shares",
+            campaign.get("shares", 0)
+        )
 
         st.caption(
             "These are manually entered campaign metrics, not live "
@@ -835,7 +1018,9 @@ elif st.session_state.page == "Campaign Intelligence":
         st.subheader("AI Analysis")
 
         if st.session_state.last_analysis:
-            st.markdown(st.session_state.last_analysis)
+            st.markdown(
+                st.session_state.last_analysis
+            )
 
 
 # =========================================================
@@ -858,7 +1043,13 @@ elif st.session_state.page == "AI Content Studio":
 
         content_platform = st.selectbox(
             "Platform",
-            ["Instagram", "Facebook", "LinkedIn", "YouTube", "X"]
+            [
+                "Instagram",
+                "Facebook",
+                "LinkedIn",
+                "YouTube",
+                "X"
+            ]
         )
 
         content_topic = st.text_input(
@@ -886,11 +1077,18 @@ elif st.session_state.page == "AI Content Studio":
     if content_submit:
 
         if not brand_name.strip() or not content_topic.strip():
-            st.error("Please enter a brand name and content topic.")
+
+            st.error(
+                "Please enter a brand name and content topic."
+            )
 
         else:
+
             try:
-                with st.spinner("Creating your social media content..."):
+
+                with st.spinner(
+                    "Creating your social media content..."
+                ):
 
                     system_prompt = """
                     You are a professional social media content creator.
@@ -918,7 +1116,10 @@ elif st.session_state.page == "AI Content Studio":
                         user_prompt
                     )
 
-                st.success("Content generated successfully!")
+                st.success(
+                    "Content generated successfully!"
+                )
+
                 st.markdown(content_result)
 
                 log_event(
@@ -927,8 +1128,15 @@ elif st.session_state.page == "AI Content Studio":
                 )
 
             except Exception as error:
-                log_event("Content generation failed", "Failed")
-                st.error(f"Content generation failed: {error}")
+
+                log_event(
+                    "Content generation failed",
+                    "Failed"
+                )
+
+                st.error(
+                    f"Content generation failed: {error}"
+                )
 
 
 # =========================================================
@@ -947,16 +1155,26 @@ elif st.session_state.page == "Memory Explorer":
         placeholder="Example: What worked well for my Instagram campaigns?"
     )
 
-    if st.button("Search Memories", use_container_width=True):
+    if st.button(
+        "Search Memories",
+        use_container_width=True
+    ):
 
         if not query.strip():
-            st.warning("Enter a question to search your memories.")
+
+            st.warning(
+                "Enter a question to search your memories."
+            )
 
         else:
+
             hindsight_client = None
 
             try:
-                with st.spinner("Searching Hindsight memory..."):
+
+                with st.spinner(
+                    "Searching Hindsight memory..."
+                ):
 
                     hindsight_client = get_hindsight()
 
@@ -968,29 +1186,52 @@ elif st.session_state.page == "Memory Explorer":
                 st.session_state.last_memory = memory_text
 
                 if memory_results:
+
                     st.success(
                         f"Found {len(memory_results)} relevant memory results."
                     )
-                    show_memory_results(memory_results)
-                else:
-                    st.info("No relevant memories found.")
 
-                log_event("Memory search completed", "Success")
+                    show_memory_results(memory_results)
+
+                else:
+
+                    st.info(
+                        "No relevant memories found."
+                    )
+
+                log_event(
+                    "Memory search completed",
+                    "Success"
+                )
 
             except Exception as error:
-                log_event("Memory search failed", "Failed")
-                st.error(f"Memory search failed: {error}")
+
+                log_event(
+                    "Memory search failed",
+                    "Failed"
+                )
+
+                st.error(
+                    f"Memory search failed: {error}"
+                )
 
             finally:
+
                 if hindsight_client:
+
                     try:
                         hindsight_client.close()
+
                     except Exception:
                         pass
 
     if st.session_state.last_memory:
+
         st.subheader("Last retrieved memory")
-        st.write(st.session_state.last_memory)
+
+        st.write(
+            st.session_state.last_memory
+        )
 
 
 # =========================================================
@@ -1005,19 +1246,36 @@ elif st.session_state.page == "Execution Logs":
     )
 
     if not st.session_state.execution_logs:
-        st.info("No agent events recorded yet.")
+
+        st.info(
+            "No agent events recorded yet."
+        )
 
     else:
+
         for event in st.session_state.execution_logs:
 
             with st.container(border=True):
-                st.write(f"**{event['event']}**")
-                st.caption(event["time"])
+
+                st.write(
+                    f"**{event['event']}**"
+                )
+
+                st.caption(
+                    event["time"]
+                )
 
                 if event["status"] == "Success":
-                    st.success(event["status"])
+
+                    st.success(
+                        event["status"]
+                    )
+
                 else:
-                    st.error(event["status"])
+
+                    st.error(
+                        event["status"]
+                    )
 
 
 # =========================================================
@@ -1045,22 +1303,29 @@ elif st.session_state.page == "Integrations":
         (
             "Supabase",
             "Authentication and campaign database",
-            bool(get_setting("SUPABASE_URL") and get_setting("SUPABASE_KEY"))
+            bool(
+                get_setting("SUPABASE_URL")
+                and get_setting("SUPABASE_KEY")
+            )
         )
     ]
 
     for name, description, configured in integrations:
 
         with st.container(border=True):
+
             col1, col2 = st.columns([3, 1])
 
             with col1:
+
                 st.subheader(name)
                 st.caption(description)
 
             with col2:
+
                 if configured:
                     st.success("Configured")
+
                 else:
                     st.warning("Not configured")
 
@@ -1086,21 +1351,50 @@ elif st.session_state.page == "Settings":
 
     st.subheader("Account")
 
-    st.write("**Email:**", user_email)
-    st.write("**User ID:**", user_id)
+    st.write(
+        "**Email:**",
+        user_email
+    )
+
+    st.write(
+        "**User ID:**",
+        user_id
+    )
 
     st.subheader("AI Configuration")
 
-    st.write("**Application:**", APP_NAME)
-    st.write("**Groq model:**", MODEL_NAME)
-    st.write("**Hindsight bank:**", bank_id)
+    st.write(
+        "**Application:**",
+        APP_NAME
+    )
+
+    st.write(
+        "**Groq model:**",
+        MODEL_NAME
+    )
+
+    st.write(
+        "**Hindsight bank:**",
+        bank_id
+    )
 
     st.subheader("Application information")
 
-    st.write("**Frontend:** Streamlit")
-    st.write("**AI provider:** Groq")
-    st.write("**Long-term memory:** Hindsight")
-    st.write("**Database and authentication:** Supabase")
+    st.write(
+        "**Frontend:** Streamlit"
+    )
+
+    st.write(
+        "**AI provider:** Groq"
+    )
+
+    st.write(
+        "**Long-term memory:** Hindsight"
+    )
+
+    st.write(
+        "**Database and authentication:** Supabase"
+    )
 
     st.caption(
         "Each authenticated user is assigned a separate Hindsight memory bank."
